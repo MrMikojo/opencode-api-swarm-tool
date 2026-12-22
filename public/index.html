@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OpenCode API Swarm Tool</title>
+<style>
+  :root { color-scheme:dark; --bg:#10131c; --panel:#1a2030; --panel2:#222a3d; --line:#33405c; --text:#e6ebf5; --dim:#98a4bc; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --blue:#60a5fa; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:14px; padding:8px 16px; background:var(--panel); border-bottom:2px solid var(--line); }
+  h1 { font-size:16px; margin:0; } h2 { font-size:16px; margin:0 0 8px; } h3 { font-size:14px; margin:0; }
+  .dim { color:var(--dim); font-size:12px; } .grow { flex:1; } .bad-text { color:var(--bad); }
+  nav { display:flex; gap:4px; }
+  nav button { background:none; border-color:transparent; font-size:14px; }
+  nav button.on { background:var(--panel2); border-color:var(--line); }
+  .badge { background:var(--blue); color:#08101f; border-radius:9px; padding:0 7px; font-size:12px; font-weight:700; margin-left:5px; }
+  button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; font-size:13px; cursor:pointer; transition:background .2s, border-color .2s, opacity .2s; }
+  button:hover:not(:disabled) { border-color:var(--blue); } button:disabled { opacity:.35; cursor:default; }
+  :focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+  button.go { background:#1d4d33; border-color:#2f7a52; } button.stop { background:#4d3a1d; border-color:#7a5f2f; } button.bad { background:#4d1d24; border-color:#7a2f3a; }
+  input[type=text], select, textarea { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:13px "Segoe UI",system-ui,sans-serif; }
+  textarea { resize:vertical; min-height:90px; line-height:1.45; }
+  label { display:block; font-size:12px; color:var(--dim); margin:10px 0 3px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; } .form-btns { margin-top:14px; }
+  #agents { flex:1; min-height:0; padding:10px; display:grid; grid-template-columns:repeat(5, minmax(210px,1fr)); grid-auto-rows:minmax(420px,1fr); gap:10px; overflow:auto; }
+  .col { background:var(--panel); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; min-height:0; transition:border-color .4s; }
+  .col.on { border-color:#2f7a52; } .col.stopping { border-color:#7a5f2f; }
+  .head { padding:8px 10px; display:flex; flex-direction:column; gap:6px; border-bottom:1px solid var(--line); }
+  .head .btns { flex-wrap:nowrap; } .head .btns button { flex:1; min-width:0; padding:5px 4px; }
+  .head select { font-size:12px; padding:4px 6px; }
+  .top { display:flex; align-items:center; gap:8px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#555; transition:background .4s; flex:none; }
+  .dot.run { background:var(--ok); } .dot.stopping { background:var(--warn); } .dot.err { background:var(--bad); }
+  .name { font-weight:700; font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .x { background:none; border:none; color:var(--dim); font-size:12px; padding:0 4px; }
+  option.fav { color:#ffd45c; font-weight:600; }
+  .status { font-size:12px; color:var(--dim); min-height:17px; } .status b { color:var(--text); font-weight:600; } .full { color:var(--warn); }
+  pre { margin:0; padding:8px; overflow:auto; background:#05070b; font:11.5px/1.4 Consolas,"Cascadia Mono",Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .col pre { flex:1; min-height:0; border-radius:0 0 10px 10px; }
+  .k-think { color:#7d8aa6; font-style:italic; } .k-tool { color:var(--blue); } .k-out { color:#9aa5b8; } .k-err { color:var(--bad); } .k-note { color:var(--warn); } .k-raw { color:#7a8396; }
+  .empty { border:1px dashed var(--line); border-radius:10px; background:#0b0e15; color:var(--dim); font-size:14px; }
+  .empty span { display:block; font-size:34px; line-height:1.2; }
+  .page { flex:1; overflow:auto; padding:16px; }
+  .wrap { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .row .t { flex:1; min-width:0; } .row .t b { font-weight:600; }
+  .tag { font-size:11px; border:1px solid var(--line); border-radius:9px; padding:1px 8px; color:var(--dim); white-space:nowrap; }
+  .tag.free { color:var(--blue); } .tag.working { color:var(--ok); } .tag.review { color:var(--warn); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .diff { max-height:60vh; border-radius:8px; border:1px solid var(--line); } .d-add { color:#86efac; } .d-del { color:#fca5a5; } .d-at { color:var(--blue); } .d-file { color:#fff; font-weight:700; }
+  .answer { white-space:pre-wrap; background:var(--panel2); border-radius:8px; padding:10px 12px; margin-top:10px; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:18px; width:min(560px, 94vw); max-height:92vh; overflow:auto; }
+  dialog.wide { width:min(1100px, 96vw); } dialog::backdrop { background:rgba(0,0,0,.6); }
+  summary { cursor:pointer; } ol { padding-left:20px; margin:8px 0; } code { background:var(--panel2); border-radius:4px; padding:1px 5px; }
+  .toast { position:fixed; right:16px; bottom:16px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px 14px; opacity:0; transition:opacity .3s; pointer-events:none; max-width:min(520px,90vw); white-space:pre-wrap; max-height:50vh; overflow:hidden; z-index:9; }
+  .toast.show { opacity:1; } .toast.err { border-color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenCode API Swarm Tool</h1>
+  <nav id="nav" hidden><button id="tab-agents" data-do="tab" data-v="agents">Agents</button><button id="tab-manage" data-do="tab" data-v="manage">Manage<span class="badge" id="badge" hidden></span></button></nav>
+  <span class="grow"></span>
+  <span class="dim" id="project"></span><button id="switch" data-do="setup" hidden>Change project</button>
+</header>
+
+<section class="page" id="setup" hidden><div class="wrap" style="max-width:640px">
+  <div class="card">
+    <h2>Which project should the agents work on?</h2>
+    <p class="dim">Any folder that uses Git. Each agent gets its own copy next to it, and your own files only change when you press Merge.</p>
+    <label for="dir">Project folder</label><input type="text" id="dir" placeholder="C:\Users\you\my-project  or  /home/you/my-project">
+    <p class="dim" id="setupBusy" role="status" hidden>Opening, this can take a few seconds ...</p><p class="bad-text" id="setupErr"></p>
+    <div class="btns form-btns"><button class="go" data-do="open">Open project</button><button data-do="demo">Try it with a small example</button><button id="setupBack" data-do="tab" data-v="agents" hidden>Back</button></div>
+  </div>
+  <div class="card" id="noOpen" hidden><h2>OpenCode was not found</h2><p>The agents run through OpenCode, and it keeps your API keys. Install it, connect a provider in it, then check again. The README has the steps.</p><button data-do="recheck">Check again</button></div>
+</div></section>
+
+<main id="agents" hidden></main>
+
+<section class="page" id="manage" hidden><div class="wrap">
+  <div class="card"><h2>Ready for review</h2><p class="dim">Look at the changes, then merge them or send them back with remarks.</p><div id="reviews"></div></div>
+  <div class="card">
+    <div class="top"><h2 class="grow">Tasks</h2><div class="btns"><button class="go" data-do="task-new">Add task</button><button data-do="plan">Plan with AI</button></div></div>
+    <p class="dim">Agents take free tasks from the top. Use the arrows to change the order.</p><div id="tasks"></div>
+    <details id="mergedBox"><summary class="dim" id="mergedSum"></summary><div id="merged"></div></details>
+  </div>
+  <div class="card">
+    <h2>Project settings</h2>
+    <div class="two">
+      <div><label for="s-check">Check command: must succeed before work is handed in or merged</label><input type="text" id="s-check" placeholder="npm test"></div>
+      <div><label for="s-setup">Setup command: runs once in each new agent folder</label><input type="text" id="s-setup" placeholder="npm install"></div>
+      <div><label for="s-base">Main branch</label><input type="text" id="s-base"></div>
+    </div>
+    <label for="s-extra">Rules every agent must follow</label><textarea id="s-extra" placeholder="For example: use TypeScript. Do not touch the folder assets."></textarea>
+    <div class="btns form-btns"><button class="go" data-do="settings">Save settings</button><button data-do="tidy">Remove finished branches</button></div>
+  </div>
+  <div class="card"><details><summary>Let another AI manage it (optional)</summary>
+    <p>You can do everything on this page yourself. If you use an assistant like Claude Code, it can write the tasks and review the work for you: open it in your project folder and paste this.</p>
+    <pre id="managerText" style="max-height:260px;border-radius:8px"></pre><div class="btns form-btns"><button data-do="copy-manager">Copy</button></div></details></div>
+</div></section>
+
+<dialog id="addDlg"><h2>Add agent</h2>
+  <label for="addName">Name</label><input type="text" id="addName" maxlength="24" placeholder="e.g. Gemini">
+  <label for="addProv">API provider</label><select id="addProv" data-models="addModel"></select>
+  <label for="addModel">Model</label><select id="addModel"></select>
+  <p class="dim" id="addNone" hidden>No models found. Connect a provider in OpenCode first, then press Refresh.</p>
+  <div class="btns form-btns"><button class="go" data-do="add-ok">Add</button><button data-do="recheck">Refresh</button><button data-do="close">Cancel</button></div></dialog>
+
+<dialog id="taskDlg"><h2 id="taskHead"></h2>
+  <label for="t-title">Title</label><input type="text" id="t-title" maxlength="120">
+  <label for="t-body">What should be built, step by step, and how to check it</label><textarea id="t-body" style="min-height:220px"></textarea>
+  <div class="two"><div><label for="t-needs">Wait for these tasks (numbers)</label><input type="text" id="t-needs" placeholder="e.g. 1, 2"></div>
+  <div><label for="t-only">Who</label><select id="t-only"></select></div></div>
+  <div class="btns form-btns"><button class="go" data-do="task-ok">Save</button><button data-do="close">Cancel</button><span class="grow"></span><button class="bad" id="t-del" data-do="task-del">Delete</button></div></dialog>
+
+<dialog id="planDlg" class="wide"><h2>Plan with AI</h2>
+  <p class="dim">A model of your choice reads the project and suggests tasks. You decide which ones to add. This uses your API credit.</p>
+  <label for="p-text">What do you want to have built?</label><textarea id="p-text"></textarea>
+  <div class="two"><div><label for="p-prov">API provider</label><select id="p-prov" data-models="p-model"></select></div><div><label for="p-model">Model</label><select id="p-model"></select></div></div>
+  <div class="btns form-btns"><button class="go" id="p-go" data-do="plan-go">Suggest tasks</button><button id="p-stop" data-do="ask-stop" hidden>Stop</button><button data-do="close">Close</button></div>
+  <p class="dim" id="p-state" role="status"></p><div id="p-out"></div></dialog>
+
+<dialog id="revDlg" class="wide"><h2 id="r-head"></h2><div id="r-info"></div>
+  <pre class="diff" id="r-diff" style="margin-top:10px"></pre>
+  <details style="margin-top:10px"><summary>Ask an AI for a second opinion (optional, uses your API credit)</summary>
+    <div class="two"><div><label for="r-prov">API provider</label><select id="r-prov" data-models="r-model"></select></div><div><label for="r-model">Model</label><select id="r-model"></select></div></div>
+    <div class="btns form-btns"><button id="r-ask" data-do="review-ask">Ask</button><button id="r-askstop" data-do="ask-stop" hidden>Stop</button></div><p class="dim" id="r-state" role="status"></p><div class="answer" id="r-out" hidden></div></details>
+  <label for="r-note">Remarks for the agent (when you send it back)</label><textarea id="r-note"></textarea>
+  <div class="btns form-btns"><button class="go" id="r-merge" data-do="merge">Merge</button><button class="stop" id="r-back" data-do="sendback">Send back</button><button data-do="close">Close</button></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+let S = { agents: [], slots: 5 }, M = null, CAT = null, FAV = {}, view = "", built = "", stick = {}, addSlot = 0, editing = null, reviewing = null, planned = [];
+function toast(m, err) { const t = $("toast"); t.textContent = m; t.className = "toast show" + (err ? " err" : ""); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), err ? 9000 : 3500); }
+async function get(p) { const r = await fetch("/api/" + p), j = await r.json(); if (!r.ok) throw new Error(j.msg); return j; }
+async function post(a, body) {
+  let r, j;
+  try { r = await fetch("/api/" + a, { method: "POST", headers: { "Content-Type": "application/json", "X-Swarm-Tool": "1" }, body: JSON.stringify(body || {}) }); j = await r.json(); }
+  catch (_) { toast("The tool does not answer. Is its window still open?", true); return false; }
+  if (j.msg) toast(j.msg, !r.ok);
+  await refresh(); post.msg = j.msg; return r.ok;
+}
+const dur = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; };
+const big = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n);
+
+// ---------- models ----------
+async function catalog(fresh) {
+  try { const c = await get("catalog" + (fresh ? "?fresh" : "")); CAT = c.models; FAV = c.favorites || {}; $("noOpen").hidden = c.opencode; } catch (_) { CAT = CAT || {}; }
+  built = ""; for (const p of ["addProv", "p-prov", "r-prov"]) { const cur = $(p).value; providers($(p), cur); models($($(p).dataset.models), $(p).value); }
+  $("addNone").hidden = Object.keys(CAT).length > 0;
+}
+function providers(sel, cur) { const l = Object.keys(CAT || {}).sort(); if (cur && !l.includes(cur)) l.unshift(cur); sel.innerHTML = l.map((p) => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join(""); }
+function models(sel, prov, cur) {
+  const list = ((CAT || {})[prov] || []).slice(); if (cur && !list.includes(cur)) list.unshift(cur);
+  const fav = FAV[prov] || [], opt = (m, star) => `<option value="${esc(m)}"${star ? ' class="fav"' : ""}${m === cur ? " selected" : ""}>${star ? "\u2605 " : ""}${esc(m)}</option>`;
+  const rest = list.filter((m) => !fav.includes(m)).map((m) => opt(m)).join("");
+  sel.innerHTML = fav.length ? `<optgroup label="Favorites">${fav.map((m) => opt(m, true)).join("")}</optgroup><optgroup label="All other models">${rest}</optgroup>` : rest;
+}
+const picked = (p) => $(p).value + "/" + $($(p).dataset.models).value;
+
+// ---------- agents ----------
+function slot(a, i) {
+  if (!a) return `<button class="empty" data-do="add" data-i="${i}"><span>+</span>Add agent</button>`;
+  const k = a.key, d = `data-agent="${k}"`;
+  return `<div class="col" id="col-${k}"><div class="head">
+    <div class="top"><span class="dot" id="dot-${k}"></span><span class="name">${esc(a.name)}</span><button class="x" data-do="clear" ${d}>clear</button><button class="x" id="del-${k}" data-do="delete" ${d}>remove</button></div>
+    <select id="prov-${k}" aria-label="API provider" data-models="mod-${k}" ${d}></select><select id="mod-${k}" aria-label="Model" data-model ${d}></select>
+    <div class="btns"><button class="go" id="start-${k}" data-do="start" ${d}>Start</button><button class="stop" id="stop-${k}" data-do="stop" ${d} title="Stop at the next safe point">Stop</button><button class="bad" id="force-${k}" data-do="force" ${d} title="Stop at once">Force</button></div>
+    <div class="status" id="st-${k}"></div><div class="status" id="use-${k}" title="Counted from the agents here. Agents on the same model share one count. Your own OpenCode chats are not included."></div></div>
+    <pre id="term-${k}" tabindex="0"></pre></div>`;
+}
+function usage(u) {
+  const n = u.limit && !u.blocked ? `<b>${u.req}</b> of ${u.limit}` : `<b>${u.req}</b>`;
+  const used = `${u.sinceReset ? "Since reset" : "Last 24 h"}: ${n} requests · <b>${big(u.tok)}</b> tokens` + (u.cached ? ` + ${big(u.cached)} cached` : "") + (u.cost ? ` · $${u.cost.toFixed(2)}` : "");
+  if (u.local) return used + "<br>Runs on this computer: no limit";
+  if (!u.reset) return used + (u.paid ? "<br>Paid by balance: no reset" : "<br>Reset time not given by the provider");
+  const min = Math.max(1, Math.ceil((u.reset - Date.now()) / 60000)), left = min < 60 ? min + " min" : Math.floor(min / 60) + " h " + (min % 60) + " min";
+  return used + (u.blocked ? `<br><span class="full">Limit reached: resets in ${left}</span>` : `<br>Resets in ${left}`);
+}
+const set = (el, html) => { if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+function drawAgents() {
+  const sig = S.agents.map((a) => a.key + "@" + a.slot).join(",") + "|" + (CAT ? 1 : 0) + S.project;
+  if (sig !== built) {
+    const by = []; for (const a of S.agents) by[a.slot] = a;
+    $("agents").innerHTML = Array.from({ length: S.slots }, (_, i) => slot(by[i], i)).join("");
+    for (const a of S.agents) {
+      const pre = $("term-" + a.key); stick[a.key] = true;
+      pre.addEventListener("scroll", () => { stick[a.key] = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; });
+      providers($("prov-" + a.key), a.provider); models($("mod-" + a.key), a.provider, a.model.slice(a.provider.length + 1));
+    }
+    built = sig;
+  }
+  for (const a of S.agents) {
+    const k = a.key, failed = !a.running && /see its terminal|^stopped: /.test(a.exitInfo);
+    $("dot-" + k).className = "dot" + (a.running && a.stopping ? " stopping" : a.running ? " run" : failed ? " err" : "");
+    $("col-" + k).className = "col" + (a.running ? (a.stopping ? " stopping" : " on") : "");
+    $("start-" + k).disabled = a.running || a.starting; $("stop-" + k).disabled = !a.running || a.stopping; $("force-" + k).disabled = !a.running; $("del-" + k).disabled = a.running || a.starting;
+    let t = a.starting ? "Making its folder ..." : !a.running ? esc(a.exitInfo || "Off") : !a.stopping ? "<b>Working</b> " + dur(a.started) :
+      a.breakSeen ? `<b>Wrapping up</b>, stops within ${Math.max(0, a.grace - Math.round((Date.now() - a.breakSeen) / 1000))} s` : `<b>Stopping</b> at its next safe point, within ${Math.max(1, Math.ceil((a.stopMax - (Date.now() - a.stopAt) / 1000) / 60))} min`;
+    if (a.task) t += `<br>Task ${esc(a.task.num)}: ${esc(a.task.title)}`;
+    if (a.problem && !/^stopped: /.test(a.exitInfo)) t += `<div class="bad-text">${esc(a.problem)}</div>`;
+    set($("st-" + k), t); set($("use-" + k), usage(a.usage));
+    const pre = $("term-" + k), html = a.lines.map((l) => `<span class="k-${l.kind}">${esc(l.text)}</span>`).join("\n") || `<span class="k-raw">${S.free ? "Press Start." : "There are no free tasks yet. Add some under Manage, then press Start."}</span>`;
+    if (pre.dataset.h !== html) { set(pre, html); if (stick[k]) pre.scrollTop = pre.scrollHeight; }
+  }
+}
+
+// ---------- manage ----------
+const LABEL = { free: "free", waiting: "waits for others", working: "being built", review: "in review", merged: "merged" };
+const nameOf = (k) => ((M.names.find((n) => n.key === k) || {}).name || k);
+function drawManage() {
+  const rev = M.tasks.filter((t) => t.status === "review"), open = M.tasks.filter((t) => t.status !== "merged"), merged = M.tasks.filter((t) => t.status === "merged");
+  set($("reviews"), rev.map((t) => `<div class="row"><div class="t"><b>${esc(t.num)}. ${esc(t.title)}</b><div class="dim">${esc(t.agent)}: ${esc(t.summary)}</div></div>${t.failing ? '<span class="tag bad-text">unfinished</span>' : ""}<button class="go" data-do="review" data-n="${t.num}">Review</button></div>`).join("") || '<div class="row dim">Nothing yet. Finished work shows up here.</div>');
+  set($("tasks"), open.map((t) => { const busy = t.status === "working" || t.status === "review"; return `<div class="row"><button class="x" aria-label="Move up" data-do="up" data-n="${t.num}">▲</button><button class="x" aria-label="Move down" data-do="down" data-n="${t.num}">▼</button>
+    <div class="t"><b>${esc(t.num)}. ${esc(t.title)}</b><div class="dim">${[t.agent ? `${esc(t.agent)}: ${esc(t.step || "")}` : "", t.needs.length ? "waits for " + esc(t.needs.join(", ")) : "", t.only.length ? "only for " + esc(t.only.map(nameOf).join(", ")) : "", t.note ? "sent back: " + esc(t.note.slice(0, 120)) : ""].filter(Boolean).join(" · ")}</div></div>
+    <span class="tag ${t.status}">${LABEL[t.status]}</span><button data-do="task-edit" data-n="${t.num}" ${busy ? "disabled" : ""}>Edit</button></div>`; }).join("") || '<div class="row dim">No tasks yet. Add the first one, or let an AI suggest some.</div>');
+  $("mergedBox").hidden = !merged.length; $("mergedSum").textContent = `${merged.length} merged`;
+  set($("merged"), merged.map((t) => `<div class="row"><div class="t">${esc(t.num)}. ${esc(t.title)}</div><button data-do="reopen" data-n="${t.num}">Needs more work</button></div>`).join(""));
+  if ($("managerText").textContent !== M.managerPrompt) $("managerText").textContent = M.managerPrompt;
+  const j = M.job, plan = j && j.kind === "plan", mine = j && reviewing && j.kind === "review-" + reviewing, busy = !!(j && j.running);
+  $("p-go").disabled = $("r-ask").disabled = busy; $("p-stop").hidden = !(busy && plan); $("r-askstop").hidden = !(busy && mine);
+  $("p-state").textContent = plan ? (busy ? "The model is reading the project ... this can take a few minutes." : j.error) : "";
+  $("r-state").textContent = mine ? (busy ? "The model is reading the changes ..." : j.error) : "";
+  $("r-out").hidden = !(mine && j.text); if (mine) $("r-out").textContent = j.text.trim();
+  planned = plan && !busy ? parsePlan(j.text) : [];
+  set($("p-out"), planned.length ? planned.map((t, i) => `<div class="row" style="align-items:flex-start"><input type="checkbox" checked id="pl-${i}" aria-label="Add this task"><label class="t" for="pl-${i}" style="margin:0;color:var(--text);font-size:13px"><b>${esc(t.title)}</b><div class="dim" style="white-space:pre-wrap">${esc(t.body)}</div></label></div>`).join("") + '<div class="btns form-btns"><button class="go" data-do="plan-add">Add the ticked tasks</button></div>' : plan && !busy && j.text ? `<div class="answer">${esc(j.text)}</div>` : "");
+}
+const parsePlan = (text) => text.replace(/\r/g, "").split(/^(?=#{2,3} )/m).map((p) => /^#{2,3} (?:\d+\.\s*)?(.+)\n([\s\S]*)$/.exec(p)).filter(Boolean).map((m) => ({ title: m[1].trim(), body: m[2].trim() }));
+function fillSettings() { for (const k of ["check", "setup", "base", "extra"]) $("s-" + k).value = M.settings[k] || ""; }
+function openTask(t) {
+  editing = t ? t.num : ""; $("taskHead").textContent = t ? `Task ${t.num}` : "New task";
+  $("t-title").value = t ? t.title : ""; $("t-body").value = t ? t.body : ""; $("t-needs").value = t ? t.needs.join(", ") : ""; $("t-del").hidden = !t;
+  const cur = t && t.only[0] ? t.only[0] : "", names = M.names.slice(); if (cur && !names.some((n) => n.key === cur)) names.push({ key: cur, name: cur });
+  $("t-only").innerHTML = '<option value="">Any agent</option>' + names.map((n) => `<option value="${esc(n.key)}"${n.key === cur ? " selected" : ""}>Only ${esc(n.name)}</option>`).join("");
+  $("taskDlg").showModal(); $("t-title").focus();
+}
+async function openReview(n) {
+  const t = M.tasks.find((x) => x.num === n); if (!t) return;
+  reviewing = n; $("r-head").textContent = `${t.num}. ${t.title}`; $("r-note").value = "";
+  $("r-info").innerHTML = `<details><summary class="dim">The task</summary><div class="answer">${esc(t.body)}</div></details><p><b>${esc(t.agent)} says:</b> ${esc(t.summary)}</p>${t.failing ? '<p class="bad-text">The agent handed this in as unfinished.</p>' : ""}`;
+  $("r-diff").textContent = "Loading ..."; $("revDlg").showModal(); drawManage();
+  try {
+    const d = (await get("diff?task=" + n)).diff;
+    $("r-diff").innerHTML = d.split("\n").map((l) => { const c = /^diff --git|^(\+\+\+|---) /.test(l) ? "d-file" : l[0] === "+" ? "d-add" : l[0] === "-" ? "d-del" : l.startsWith("@@") ? "d-at" : ""; return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n");
+  } catch (e) { $("r-diff").textContent = e.message; }
+}
+
+// ---------- pages and buttons ----------
+function show(v) {
+  view = v; for (const id of ["setup", "agents", "manage"]) $(id).hidden = id !== v;
+  for (const id of ["agents", "manage"]) $("tab-" + id).classList.toggle("on", id === v);
+  if (v === "manage") get("manage").then((m) => { M = m; fillSettings(); drawManage(); }).catch(() => {});
+}
+async function refresh() {
+  try {
+    S = await get("state");
+    $("nav").hidden = $("switch").hidden = !S.project; $("project").textContent = S.project; $("setupBack").hidden = !S.project;
+    if (!S.project && view !== "setup") { show("setup"); $("setupErr").textContent = S.error || ""; }
+    if (S.project && !view) show("agents");
+    $("badge").hidden = !S.review; $("badge").textContent = S.review || "";
+    if (S.project) { drawAgents(); if (view === "manage") { M = await get("manage"); drawManage(); } }
+    refresh.lost = false;
+  } catch (e) { if (!refresh.lost) toast("The tool does not answer. Is its window still open?", true); refresh.lost = true; }
+}
+async function opening(a, body) {
+  const b = document.querySelectorAll("#setup button"); $("setupErr").textContent = ""; $("setupBusy").hidden = false; b.forEach((x) => (x.disabled = true));
+  const ok = await post(a, body); $("setupBusy").hidden = true; b.forEach((x) => (x.disabled = false)); return ok;
+}
+const DO = {
+  tab: (d) => show(d.v),
+  setup: () => { $("dir").value = S.project; $("setupErr").textContent = ""; show("setup"); },
+  open: async () => { if (await opening("project", { dir: $("dir").value })) { M = null; built = ""; show(S.free || S.agents.length ? "agents" : "manage"); } else $("setupErr").textContent = post.msg || ""; },
+  demo: async () => { if (await opening("demo")) { built = ""; show("manage"); } else $("setupErr").textContent = post.msg || ""; },
+  recheck: () => catalog(true), close: (d, el) => el.closest("dialog").close(),
+  add: (d) => { addSlot = +d.i; $("addName").value = ""; $("addDlg").showModal(); $("addName").focus(); },
+  "add-ok": async () => { if (await post("add", { name: $("addName").value, model: picked("addProv"), slot: addSlot })) $("addDlg").close(); },
+  start: (d) => post("start", { agent: d.agent }), stop: (d) => post("stop", { agent: d.agent }), clear: (d) => post("clear", { agent: d.agent }),
+  force: (d) => confirm("Stop this agent right now? Its work is saved and its task goes back to the list.") && post("force", { agent: d.agent }),
+  delete: (d) => confirm("Remove this agent? Its folder and work are kept.") && post("delete", { agent: d.agent }),
+  "task-new": () => openTask(null), "task-edit": (d) => openTask(M.tasks.find((t) => t.num === d.n)),
+  "task-ok": async () => { if (await post("task-save", { num: editing, title: $("t-title").value, body: $("t-body").value, needs: $("t-needs").value, only: $("t-only").value })) $("taskDlg").close(); },
+  "task-del": async () => { if (confirm("Delete this task?") && await post("task-delete", { num: editing })) $("taskDlg").close(); },
+  up: (d) => post("task-move", { num: d.n, up: true }), down: (d) => post("task-move", { num: d.n, up: false }),
+  reopen: (d) => { const note = prompt("What is still missing?"); if (note !== null) post("reopen", { num: d.n, note }); },
+  settings: () => post("settings", { check: $("s-check").value, setup: $("s-setup").value, base: $("s-base").value, extra: $("s-extra").value }),
+  tidy: () => confirm("Remove the branches of tasks that are already merged? Their work is in your main branch.") && post("tidy"),
+  "copy-manager": async () => { await navigator.clipboard.writeText(M.managerPrompt); toast("Copied."); },
+  plan: () => { $("planDlg").showModal(); drawManage(); },
+  "plan-go": () => post("ask-plan", { text: $("p-text").value, model: picked("p-prov") }),
+  "plan-add": async () => { if (await post("plan-add", { tasks: planned.filter((_, i) => $("pl-" + i).checked) })) $("planDlg").close(); },
+  "ask-stop": () => post("ask-stop"),
+  review: (d) => openReview(d.n), "review-ask": () => post("ask-review", { num: reviewing, model: picked("r-prov") }),
+  merge: async () => { $("r-merge").disabled = $("r-back").disabled = true; toast("Merging and checking ..."); if (await post("merge", { num: reviewing })) $("revDlg").close(); else if (!$("r-note").value) $("r-note").value = post.msg || ""; $("r-merge").disabled = $("r-back").disabled = false; },
+  sendback: async () => { if (!$("r-note").value.trim()) return toast("Write what should change, so the agent knows what to do.", true); if (await post("sendback", { num: reviewing, note: $("r-note").value })) $("revDlg").close(); },
+};
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-do]"); if (el && !el.disabled) DO[el.dataset.do](el.dataset, el); });
+document.addEventListener("change", (e) => {
+  const el = e.target; if (el.dataset.models) models($(el.dataset.models), el.value);
+  const k = el.dataset.agent; if (k && (el.dataset.models || "model" in el.dataset)) post("model", { agent: k, model: $("prov-" + k).value + "/" + $("mod-" + k).value });
+});
+refresh(); catalog(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

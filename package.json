@@ -1,0 +1,10 @@
+{
+  "name": "opencode-api-swarm-tool",
+  "version": "1.0.0",
+  "description": "Run up to five AI coding agents side by side through OpenCode, each on its own branch, and manage their tasks and reviews from one page.",
+  "license": "MIT",
+  "author": "MrMikojo",
+  "private": true,
+  "scripts": { "start": "node src/start.js", "test": "node test/selftest.js" },
+  "engines": { "node": ">=20" }
+}
