@@ -70,7 +70,9 @@ If two agents change the same lines, the merge stops and nothing is changed. Sen
 | Start | Takes the next free task, or carries on with its unfinished one. Goes on until no free task is left. |
 | Stop | Stops at its next safe point, within about 10 minutes. It keeps its task. |
 | Force | Stops at once. Its work is saved and its task goes back to the list. |
-| remove | Empties the place. Its folder and work are kept. |
+| Remove | Empties the place. Its folder and work are kept. |
+
+On the keyboard: Left and Right choose an agent, Enter starts or stops it, A adds one.
 
 ## Let another AI manage it (optional)
 
@@ -99,6 +101,8 @@ To remove everything from a project: stop all agents, run `git worktree remove <
 - **Port in use:** set `SWARM_PORT` to another number.
 
 `npm test` checks the tool itself, with a pretend agent and without using any API. It was developed and tested on Windows. The macOS and Linux parts are written but have not been tested yet, so reports are welcome.
+
+The colors come from Sanzo Wada's *A Dictionary of Color Combinations*, no. 126 and 179.
 
 ## License
 
