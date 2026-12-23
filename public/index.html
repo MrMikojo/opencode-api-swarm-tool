@@ -25,7 +25,10 @@
   textarea { resize:vertical; min-height:90px; line-height:1.45; }
   label { display:block; font-size:12px; color:var(--dim); margin:10px 0 3px; }
   .btns { display:flex; gap:6px; flex-wrap:wrap; } .form-btns { margin-top:14px; }
-  #agents { flex:1; min-height:0; padding:10px; display:grid; grid-template-columns:repeat(5, minmax(210px,1fr)); grid-auto-rows:minmax(420px,1fr); gap:10px; overflow:auto; }
+  #agents { flex:1; min-height:0; padding:10px; display:flex; gap:10px; overflow-x:auto; overflow-y:hidden; }
+  #agents > * { flex:1 0 max(230px, calc((100% - 102px) / 5)); width:0; }
+  #agents > .slim { flex:0 0 52px; }
+  #agents > .slim b { display:none; }
   .col { background:var(--panel); border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; min-height:0; transition:border-color .4s; }
   .col.on { border-color:#2f7a52; } .col.stopping { border-color:#7a5f2f; }
   .head { padding:8px 10px; display:flex; flex-direction:column; gap:6px; border-bottom:1px solid var(--line); }
@@ -42,7 +45,7 @@
   .col pre { flex:1; min-height:0; border-radius:0 0 10px 10px; }
   .k-think { color:#7d8aa6; font-style:italic; } .k-tool { color:var(--blue); } .k-out { color:#9aa5b8; } .k-err { color:var(--bad); } .k-note { color:var(--warn); } .k-raw { color:#7a8396; }
   .empty { border:1px dashed var(--line); border-radius:10px; background:#0b0e15; color:var(--dim); font-size:14px; }
-  .empty span { display:block; font-size:34px; line-height:1.2; }
+  .empty b { font-weight:400; } .empty span { display:block; font-size:34px; line-height:1.2; }
   .page { flex:1; overflow:auto; padding:16px; }
   .wrap { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
@@ -137,7 +140,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-let S = { agents: [], slots: 5 }, M = null, CAT = null, FAV = {}, view = "", built = "", stick = {}, addSlot = 0, editing = null, reviewing = null, planned = [];
+let S = { agents: [], slots: 5 }, M = null, CAT = null, FAV = {}, CATV = "", stale = false, view = "", built = "", stick = {}, addSlot = 0, editing = null, reviewing = null, planned = [];
 function toast(m, err) { const t = $("toast"); t.textContent = m; t.className = "toast show" + (err ? " err" : ""); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), err ? 9000 : 3500); }
 async function get(p) { const r = await fetch("/api/" + p), j = await r.json(); if (!r.ok) throw new Error(j.msg); return j; }
 async function post(a, body) {
@@ -152,14 +155,25 @@ const big = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? Math.roun
 
 // ---------- models ----------
 async function catalog(fresh) {
-  try { const c = await get("catalog" + (fresh ? "?fresh" : "")); CAT = c.models; FAV = c.favorites || {}; $("noOpen").hidden = c.opencode; } catch (_) { CAT = CAT || {}; }
-  built = ""; for (const p of ["addProv", "p-prov", "r-prov"]) { const cur = $(p).value; providers($(p), cur); models($($(p).dataset.models), $(p).value); }
+  try { const c = await get("catalog" + (fresh ? "?fresh" : "")); CAT = c.models; FAV = c.favorites || {}; CATV = c.version; $("noOpen").hidden = c.opencode; } catch (_) { CAT = CAT || {}; }
   $("addNone").hidden = Object.keys(CAT).length > 0;
+  fillAll();
 }
-function providers(sel, cur) { const l = Object.keys(CAT || {}).sort(); if (cur && !l.includes(cur)) l.unshift(cur); sel.innerHTML = l.map((p) => `<option${p === cur ? " selected" : ""}>${esc(p)}</option>`).join(""); }
+// An open list never changes under the mouse: it is filled once it is closed.
+const isOpen = (sel) => { try { return sel.matches(":open"); } catch (_) { return document.activeElement === sel; } };
+function fillAll() { // what was picked stays picked
+  const pairs = ["addProv", "p-prov", "r-prov"].map((p) => [$(p), $($(p).dataset.models)]);
+  for (const a of S.agents) if ($("prov-" + a.key)) pairs.push([$("prov-" + a.key), $("mod-" + a.key), a]);
+  stale = pairs.some(([p, m]) => isOpen(p) || isOpen(m)); if (stale) return;
+  for (const [p, m, a] of pairs) {
+    const prov = a ? a.provider : p.value, mod = a ? a.model.slice(a.provider.length + 1) : m.value, known = a || CAT[prov];
+    providers(p, known ? prov : ""); models(m, p.value, a || (known && CAT[prov].includes(mod)) ? mod : "");
+  }
+}
+function providers(sel, cur) { const l = Object.keys(CAT || {}).sort(); if (cur && !l.includes(cur)) l.unshift(cur); sel.innerHTML = l.map((p) => `<option value="${esc(p)}"${p === cur ? " selected" : ""}>${esc(p)}${CATV && !CAT[p] ? " (not connected)" : ""}</option>`).join(""); }
 function models(sel, prov, cur) {
   const list = ((CAT || {})[prov] || []).slice(); if (cur && !list.includes(cur)) list.unshift(cur);
-  const fav = FAV[prov] || [], opt = (m, star) => `<option value="${esc(m)}"${star ? ' class="fav"' : ""}${m === cur ? " selected" : ""}>${star ? "\u2605 " : ""}${esc(m)}</option>`;
+  const has = (CAT || {})[prov] || [], fav = (FAV[prov] || []).filter((m) => has.includes(m)), opt = (m, star) => `<option value="${esc(m)}"${star ? ' class="fav"' : ""}${m === cur ? " selected" : ""}>${star ? "\u2605 " : ""}${esc(m)}${CATV && !has.includes(m) ? " (not available)" : ""}</option>`;
   const rest = list.filter((m) => !fav.includes(m)).map((m) => opt(m)).join("");
   sel.innerHTML = fav.length ? `<optgroup label="Favorites">${fav.map((m) => opt(m, true)).join("")}</optgroup><optgroup label="All other models">${rest}</optgroup>` : rest;
 }
@@ -167,7 +181,7 @@ const picked = (p) => $(p).value + "/" + $($(p).dataset.models).value;
 
 // ---------- agents ----------
 function slot(a, i) {
-  if (!a) return `<button class="empty" data-do="add" data-i="${i}"><span>+</span>Add agent</button>`;
+  if (!a) return `<button class="empty" data-do="add" data-i="${i}"><span>+</span><b>Add agent</b></button>`;
   const k = a.key, d = `data-agent="${k}"`;
   return `<div class="col" id="col-${k}"><div class="head">
     <div class="top"><span class="dot" id="dot-${k}"></span><span class="name">${esc(a.name)}</span><button class="x" data-do="clear" ${d}>clear</button><button class="x" id="del-${k}" data-do="delete" ${d}>remove</button></div>
@@ -189,7 +203,8 @@ function drawAgents() {
   const sig = S.agents.map((a) => a.key + "@" + a.slot).join(",") + "|" + (CAT ? 1 : 0) + S.project;
   if (sig !== built) {
     const by = []; for (const a of S.agents) by[a.slot] = a;
-    $("agents").innerHTML = Array.from({ length: S.slots }, (_, i) => slot(by[i], i)).join("");
+    $("agents").innerHTML = Array.from({ length: Math.max(S.slots, by.length) }, (_, i) => slot(by[i], i)).join("");
+    if (!$("agents").querySelector(".empty")) $("agents").insertAdjacentHTML("beforeend", slot(null, by.length).replace('class="empty"', 'class="empty slim" title="Add agent" aria-label="Add agent"'));
     for (const a of S.agents) {
       const pre = $("term-" + a.key); stick[a.key] = true;
       pre.addEventListener("scroll", () => { stick[a.key] = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; });
@@ -261,6 +276,7 @@ function show(v) {
 async function refresh() {
   try {
     S = await get("state");
+    if (S.catalog !== CATV) catalog(); else if (stale) fillAll();
     $("nav").hidden = $("switch").hidden = !S.project; $("project").textContent = S.project; $("setupBack").hidden = !S.project;
     if (!S.project && view !== "setup") { show("setup"); $("setupErr").textContent = S.error || ""; }
     if (S.project && !view) show("agents");
@@ -280,7 +296,7 @@ const DO = {
   demo: async () => { if (await opening("demo")) { built = ""; show("manage"); } else $("setupErr").textContent = post.msg || ""; },
   recheck: () => catalog(true), close: (d, el) => el.closest("dialog").close(),
   add: (d) => { addSlot = +d.i; $("addName").value = ""; $("addDlg").showModal(); $("addName").focus(); },
-  "add-ok": async () => { if (await post("add", { name: $("addName").value, model: picked("addProv"), slot: addSlot })) $("addDlg").close(); },
+  "add-ok": async () => { if (await post("add", { name: $("addName").value, model: picked("addProv"), slot: addSlot })) { $("addDlg").close(); const a = S.agents.find((x) => x.slot === addSlot); if (a) $("col-" + a.key).scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }); } },
   start: (d) => post("start", { agent: d.agent }), stop: (d) => post("stop", { agent: d.agent }), clear: (d) => post("clear", { agent: d.agent }),
   force: (d) => confirm("Stop this agent right now? Its work is saved and its task goes back to the list.") && post("force", { agent: d.agent }),
   delete: (d) => confirm("Remove this agent? Its folder and work are kept.") && post("delete", { agent: d.agent }),

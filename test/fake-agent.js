@@ -4,7 +4,7 @@ const fs = require("fs");
 const { execFileSync } = require("child_process");
 const args = process.argv.slice(2);
 const say = (type, part) => console.log(JSON.stringify({ type, timestamp: Date.now(), sessionID: "fake", part }));
-if (args[0] === "models") { console.log("fake/model-one\nfake/model-two"); process.exit(0); }
+if (args[0] === "models") { console.log(process.env.FAKE_MODELS ? fs.readFileSync(process.env.FAKE_MODELS, "utf8") : "fake/model-one\nfake/model-two"); process.exit(0); }
 const prompt = args[args.length - 1];
 if (args.includes("Swarm helper")) {
   say("text", { text: /^Plan work/.test(prompt) ? "## First idea\n1. Do it.\n\n## Second idea\n1. Do that." : "MERGE\nLooks right." });

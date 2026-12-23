@@ -57,12 +57,13 @@ const manage = async () => (await call("GET", "/api/manage")).j;
 const agent = async () => (await call("GET", "/api/state")).j.agents[0];
 
 async function start(env) {
-  server = spawn(process.execPath, [path.join(ROOT, "src", "server.js")], { env: Object.assign({}, process.env, { SWARM_PORT: PORT, SWARM_CONFIG: path.join(TMP, "config", "config.json"), SWARM_FAKE_AGENT: path.join(__dirname, "fake-agent.js"), SWARM_HANG: 2 }, env), stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(ROOT, "src", "server.js")], { env: Object.assign({}, process.env, { SWARM_PORT: PORT, SWARM_CONFIG: path.join(TMP, "config", "config.json"), SWARM_FAKE_AGENT: path.join(__dirname, "fake-agent.js"), SWARM_HANG: 2, SWARM_MODELS_MS: 300, FAKE_MODELS: path.join(TMP, "models.txt"), XDG_STATE_HOME: path.join(TMP, "xdg") }, env), stdio: "ignore" });
   return until(() => call("GET", "/api/state").catch(() => null), 10000);
 }
 const stop = () => new Promise((r) => { server.on("exit", r); server.kill(); });
 
 async function appTests() {
+  const list = (s) => fs.writeFileSync(path.join(TMP, "models.txt"), s); list("fake/model-one\nfake/model-two\n");
   let x = await start(); check("the app starts without a project", x && x.j.project === "", x);
   x = await call("GET", "/"); check("the page is served", x.code === 200 && /Swarm Tool/.test(x.j));
   x = await post("demo", {}, { Origin: "http://evil.example" }); check("other websites are refused", x.code === 403, x);
@@ -77,6 +78,13 @@ async function appTests() {
   x = await post("add", { name: "Bad'); alert(1)", model: "fake/model-one" }); check("odd names are refused", x.code === 400, x);
   x = await post("add", { name: "Test Agent", model: "fake/model-one" }); check("an agent is added", x.code === 200, x);
   x = (await call("GET", "/api/catalog")).j; check("models are listed", x.models.fake && x.models.fake.length === 2, x);
+  const version = async () => (await call("GET", "/api/state")).j.catalog, changed = (v) => until(async () => (await version()) !== v, 10000);
+  let v = await version(); await wait(900); check("an unchanged list stays the same", (await version()) === v);
+  list("fake/model-one\nfake/model-two\nother/new-model\n"); await changed(v); x = (await call("GET", "/api/catalog")).j; check("a newly connected provider shows up by itself", x.models.other && x.models.other[0] === "new-model", x);
+  v = await version(); list("fake/model-one\nfake/model-two\n"); await changed(v); x = (await call("GET", "/api/catalog")).j; check("a disconnected provider goes away by itself", !x.models.other && x.models.fake.length === 2, x);
+  v = await version(); fs.mkdirSync(path.join(TMP, "xdg", "opencode"), { recursive: true }); fs.writeFileSync(path.join(TMP, "xdg", "opencode", "model.json"), JSON.stringify({ favorite: [{ providerID: "fake", modelID: "model-two" }] })); await changed(v);
+  x = (await call("GET", "/api/catalog")).j; check("a new favorite shows up by itself", x.favorites.fake && x.favorites.fake[0] === "model-two", x);
+  v = await version(); fs.renameSync(path.join(TMP, "models.txt"), path.join(TMP, "gone.txt")); await wait(900); check("when OpenCode fails, the last good list stays", (await version()) === v); fs.renameSync(path.join(TMP, "gone.txt"), path.join(TMP, "models.txt"));
   await post("start", { agent: "test-agent" });
   m = await until(async () => { const l = await manage(); return l.tasks.filter((t) => t.status === "review").length === 2 && l; }); check("the agent does both free tasks and hands them in", !!m, await agent());
   let a = await until(async () => { const l = await agent(); return !l.running && l.exitInfo && l; }); check("it stops by itself when nothing is free", a && /no work left/.test(a.exitInfo), a);

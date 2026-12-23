@@ -21,7 +21,7 @@ const BOARD = path.join(__dirname, "board.js");
 const NODE = process.execPath;
 const FAKE = process.env.SWARM_FAKE_AGENT || ""; // the self-test runs this script instead of OpenCode
 const num = (k, d) => +(process.env[k] || d);
-const SLOTS = 5; // agents side by side; more than this slows most computers down
+const SLOTS = 5; // places that are always shown; there can be more agents
 const MAX_RESTARTS = 8;
 const BREAK_GRACE = num("SWARM_BREAK_GRACE", 180); // seconds an agent gets to wrap up after it was told to stop
 const STOP_MAX = num("SWARM_STOP_MAX", 600); // seconds after Stop before the app ends the run itself
@@ -35,19 +35,31 @@ const MIN_RUN = num("SWARM_MIN_RUN", 45); // a run shorter than this is not cont
 const { findOpenCode: realOpenCode } = require("./opencode");
 const findOpenCode = () => (FAKE ? [NODE, FAKE] : realOpenCode());
 let OPENCODE = findOpenCode();
-let MODELS = [];
+// OpenCode does not tell anyone when a provider is connected or disconnected, so the
+// list is read again every MODELS_MS while the page is open. Favorites are read each time.
+const MODELS_MS = +(process.env.SWARM_MODELS_MS || 15000);
+let MODELS = [], modelsAt = 0, loading = null;
 function loadModels() {
-  OPENCODE = OPENCODE || findOpenCode();
-  if (!OPENCODE) return Promise.resolve();
-  return new Promise((ok) => execFile(OPENCODE[0], [...OPENCODE.slice(1), "models"], { encoding: "utf8", timeout: 90000, windowsHide: true, maxBuffer: 1 << 26 }, (_e, out) => {
-    MODELS = String(out || "").split(/\r?\n/).map((s) => s.trim()).filter((s) => /^[\w.-]+\/\S+$/.test(s)); ok();
+  if (loading) return loading;
+  if (!OPENCODE || !fs.existsSync(OPENCODE[0])) OPENCODE = findOpenCode();
+  if (!OPENCODE) { MODELS = []; modelsAt = Date.now(); return Promise.resolve(); }
+  return loading = new Promise((ok) => execFile(OPENCODE[0], [...OPENCODE.slice(1), "models"], { encoding: "utf8", timeout: 90000, windowsHide: true, maxBuffer: 1 << 26 }, (err, out) => {
+    loading = null; modelsAt = Date.now();
+    if (!err) MODELS = String(out || "").split(/\r?\n/).map((s) => s.trim()).filter((s) => /^[\w.-]+\/\S+$/.test(s)); // after an error the last good list stays
+    ok();
   }));
 }
 const providerOf = (m) => String(m || "").split("/")[0];
 function catalog() {
   const models = {};
   for (const m of MODELS) (models[providerOf(m)] = models[providerOf(m)] || []).push(m.slice(providerOf(m).length + 1));
-  return { models, favorites: favorites(), opencode: !!OPENCODE };
+  const list = { models, favorites: favorites(), opencode: !!OPENCODE };
+  return Object.assign(list, { version: require("crypto").createHash("sha1").update(JSON.stringify(list)).digest("hex") });
+}
+// Changes when a provider, model or favorite comes or goes: the page then loads the new list.
+function catalogVersion() {
+  if (Date.now() - modelsAt > MODELS_MS) loadModels();
+  return catalog().version;
 }
 // The models you starred in OpenCode: {provider: [model, ...]}.
 function favorites() {
@@ -502,9 +514,7 @@ const actions = {
     if (!NAME_RE.test(name) || !key) throw new Error("Give the agent a name with letters and numbers (24 at most).");
     if (find(key) || key.startsWith("_")) throw new Error(`There is already an agent called ${name}.`);
     if (!MODEL_RE.test(String(b.model || ""))) throw new Error("Pick a provider and a model.");
-    const used = state.agents.map((x) => x.slot), open = [b.slot, 0, 1, 2, 3, 4].find((i) => Number.isInteger(i) && i >= 0 && i < SLOTS && !used.includes(i));
-    if (open === undefined) throw new Error(`All ${SLOTS} places are full. Remove an agent first.`);
-    state.agents.push(Object.assign({}, BLANK, { name, key, model: b.model, slot: open, counted: Date.now() })); save();
+    state.agents.push(Object.assign({}, BLANK, { name, key, model: b.model, slot: placeFor(b.slot), counted: Date.now() })); save();
     return `${name} added. Press Start when you want it to work.`;
   },
   settings: (b) => {
@@ -565,6 +575,12 @@ const actions = {
     return `${a.name} removed. Its folder and work are kept.`;
   },
 };
+// The first free place, or the one that was clicked. There is no limit; the page scrolls sideways after five.
+function placeFor(wanted) {
+  const used = state.agents.map((x) => x.slot);
+  if (Number.isInteger(wanted) && wanted >= 0 && wanted <= Math.max(SLOTS, ...used) + 1 && !used.includes(wanted)) return wanted;
+  let i = 0; while (used.includes(i)) i++; return i;
+}
 const FOR_AGENT = ["start", "stop", "force", "model", "clear", "delete"];
 
 const server = http.createServer(async (req, res) => {
@@ -573,8 +589,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET") {
       if (url.pathname === "/" || url.pathname === "/index.html") return send(res, 200, fs.readFileSync(path.join(ROOT, "public", "index.html")), "text/html; charset=utf-8");
-      if (url.pathname === "/api/catalog") { if (!MODELS.length || url.searchParams.has("fresh")) await loadModels(); return send(res, 200, catalog()); }
-      if (url.pathname === "/api/state") return send(res, 200, P ? { project: P.main, agents: state.agents.map(info), slots: SLOTS, review: readBoard().claims.filter((c) => c.status === "review").length, free: manageInfo().tasks.filter((t) => t.status === "free").length } : { project: "", error: projectError, agents: [], slots: SLOTS });
+      if (url.pathname === "/api/catalog") { if (!modelsAt || url.searchParams.has("fresh")) await loadModels(); return send(res, 200, catalog()); }
+      if (url.pathname === "/api/state") return send(res, 200, P ? { catalog: catalogVersion(), project: P.main, agents: state.agents.map(info), slots: SLOTS, review: readBoard().claims.filter((c) => c.status === "review").length, free: manageInfo().tasks.filter((t) => t.status === "free").length } : { catalog: catalogVersion(), project: "", error: projectError, agents: [], slots: SLOTS });
       if (P && url.pathname === "/api/manage") return send(res, 200, manageInfo());
       if (P && url.pathname === "/api/diff") return send(res, 200, { diff: diffOf(String(url.searchParams.get("task"))) });
       return send(res, 404, { msg: "not found" });

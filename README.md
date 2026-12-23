@@ -1,8 +1,8 @@
 # OpenCode API Swarm Tool
 
-Run up to five AI coding agents on one project at the same time, and manage them from one page in your browser. Each agent can use a different API provider and model, through [OpenCode](https://opencode.ai).
+Run several AI coding agents on one project at the same time, and manage them from one page in your browser. Each agent can use a different API provider and model, through [OpenCode](https://opencode.ai).
 
-- **Agents page:** add an agent, pick its provider and model, press Start. Five live terminals show what everyone is doing, with requests, tokens and limit reset times.
+- **Agents page:** add an agent, pick its provider and model, press Start. Live terminals show what everyone is doing, with requests, tokens and limit reset times.
 - **Manage page:** write tasks, put them in order, decide who does what, look at finished work, then merge it or send it back with remarks.
 - **No mess:** every agent works in its own copy of your project, on its own branch. Your main branch only changes when you press Merge and your check passes.
 - **AI management is optional:** you can let a model suggest tasks or give a second opinion on a review, or let an assistant like Claude Code run the board. You never have to.
@@ -52,7 +52,7 @@ If Git asks who you are, it prints the two commands to answer that. Then run the
 
 - **Agents run commands on your computer without asking.** They use OpenCode's `--auto` mode, because nobody is there to answer questions. Their instructions keep them in their own folder, but that is not a sandbox. Only use projects and models you trust, and block what you never want in your OpenCode permission settings.
 - **Your code goes to the provider of each model you pick.** Check their terms, above all for free models.
-- **It costs what your providers charge.** Five agents use a lot of requests. The counts on the cards are estimates, and the free limits shown can change.
+- **It costs what your providers charge.** Several agents together use a lot of requests, and each one also uses memory and processor time on your computer. There is no limit in the tool, so start with two or three. The counts on the cards are estimates, and the free limits shown can change.
 - **The tool never pushes, and agents are told not to.** Merging happens on your computer. Pushing is up to you.
 - Only one check runs for each merge: yours. Without a check command, read the changes with extra care.
 - The page only works on your own computer and refuses requests from other websites. Do not put it on the internet.
